@@ -84,7 +84,16 @@ A candidate names the code it replaces by its text:
 `old` is copied from the file as it is now, whitespace included, and must occur in
 the file exactly once; `new` replaces it (empty deletes it). xgrep finds `old` and
 turns the edit into a byte span itself, and a file with CRLF line endings takes an
-edit written with plain newlines. Edits by byte offset
+edit written with plain newlines.
+
+`old` cannot be empty. To insert code without removing any, set `old` to a line next
+to the insertion point and repeat that line in `new` alongside the new code:
+
+```jsonc
+{ "old": "import os\n", "new": "import os\nfrom sanitize import clean\n" }
+```
+
+Edits by byte offset
 (`start_byte`/`end_byte`/`replacement`) still work but are deprecated and removed in
 xgrep v1.0.
 
@@ -105,5 +114,15 @@ xgrep v1.0.
 }
 ```
 
-The MCP `fix_verify` / `fix_apply` tools answer with `accepted`, `applied`,
-`reason` and `diff` instead.
+The MCP `fix_verify` / `fix_apply` tools take one candidate and answer with a
+different shape: no `fingerprint` or `status`, but two booleans.
+
+```jsonc
+{
+  "accepted": true,                // false when rejected; then `reason` is set
+  "applied": false,                // true only when `fix_apply` wrote the edit
+  "reason": "",                    // same vocabulary as the CLI's `reason`
+  "detail": "",
+  "diff": "--- a/…\n+++ b/…\n…"
+}
+```
