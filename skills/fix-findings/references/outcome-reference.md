@@ -1,6 +1,7 @@
 # Outcome schema, fingerprint join & NDJSON streaming
 
-`xgrep fix verify|apply` reports one `FixOutcome` per finding/candidate. The batch
+`xgrep fix verify|apply` (a scan's findings) and `xgrep fix candidate verify|apply`
+(edits you authored) report one `FixOutcome` per finding/candidate. The batch
 layer joins those outcomes back to the input findings by `fingerprint` and tallies
 them for the summary.
 
@@ -42,13 +43,13 @@ them for the summary.
 | `parse-error` | Patched file no longer parses — fix `replacement` syntax. |
 | `finding-not-cleared` | Target rule still fires — actually remove the vulnerable pattern. |
 | `new-finding-introduced` | A new equal/higher-severity finding appeared — inspect the `diff`, choose a non-trading fix. |
-| `no-change` | Edit nets to nothing — re-derive the span / ensure `replacement` differs. |
+| `no-change` | Edit nets to nothing — make `new` differ from `old`. |
 | `read-error` | File read/write failed — check the path and permissions. |
 | `rescan-error` | The re-scan gate itself failed — usually transient; retry. |
 
 ## FixReport (non-streaming)
 
-Without `--batch`, `fix` emits one `FixReport`:
+`xgrep fix verify|apply` on a scan's findings emits one `FixReport`:
 
 ```jsonc
 {
@@ -66,7 +67,7 @@ Single-file edit:
 
 ```jsonc
 { "path": "src/db.py", "rule_id": "py-sql-injection",
-  "edits": [ { "start_byte": 420, "end_byte": 480, "replacement": "…" } ],
+  "edits": [ { "old": "<exact code>", "new": "<replacement>" } ],
   "id": "finding-7a2f", "attempt": 1 }
 ```
 
@@ -74,24 +75,24 @@ Cross-file changeset (all files verified and written as a unit, or none):
 
 ```jsonc
 { "id": "changeset-1", "rule_id": "py-sql-injection", "files": [
-  { "path": "src/db.py",    "edits": [ { "start_byte": 420, "end_byte": 480, "replacement": "…" } ] },
-  { "path": "src/utils.py", "edits": [ { "start_byte": 0,   "end_byte": 0,   "replacement": "from sanitize import clean\n" } ] }
+  { "path": "src/db.py",    "edits": [ { "old": "<exact code>", "new": "<replacement>" } ] },
+  { "path": "src/utils.py", "edits": [ { "old": "import os\n", "new": "import os\nfrom sanitize import clean\n" } ] }
 ] }
 ```
 
-`FixEdit` byte spans are absolute and zero-width spans (`start_byte == end_byte`) are
-insertions. xgrep fills `start_line`/`end_line` back on output.
+`old` must occur in its file exactly once; to insert code, include the line next to
+it in `old` and repeat that line in `new`. Edits by byte offset
+(`start_byte`/`end_byte`/`replacement`) are deprecated and removed in xgrep v1.0.
 
-## NDJSON streaming (`--batch`)
+## Many candidates at once
 
-To author many candidates at once, stream newline-delimited candidates into
-`fix apply --batch`; xgrep streams one `FixOutcome` line per candidate as it
-completes:
+`xgrep fix candidate verify|apply` reads any number of candidates and changesets,
+one per line, and prints one `FixOutcome` line per input; the rules load once:
 
 ```bash
-cat <<'EOF' | xgrep fix apply --batch
-{"id":"f1","rule_id":"py-cookie","path":"src/a.py","edits":[{"start_byte":10,"end_byte":20,"replacement":"True"}]}
-{"id":"f2","rule_id":"py-cookie","path":"src/b.py","edits":[{"start_byte":30,"end_byte":40,"replacement":"True"}]}
+cat <<'EOF' | xgrep fix candidate apply
+{"id":"f1","rule_id":"py-cookie","path":"src/a.py","edits":[{"old":"secure=False","new":"secure=True"}]}
+{"id":"f2","rule_id":"py-cookie","path":"src/b.py","edits":[{"old":"secure=False","new":"secure=True"}]}
 EOF
 ```
 
@@ -100,9 +101,9 @@ Join each output line back to your input by `id` (and the finding by `fingerprin
 ## Where the deterministic candidates come from
 
 You don't author deterministic edits — pipe the scan report and `fix` derives them
-from `extra.fix_info.edits`. Pipe candidates/changesets only for the `assisted` tier.
-A single `fix apply` invocation accepts a scan report, a candidate, a changeset, or
-(with `--batch`) an NDJSON candidate stream — but one shape per invocation.
+from `extra.fix_info.edits`. For the `assisted` tier, pipe your candidates and
+changesets into `xgrep fix candidate verify|apply` instead. (Piping them into
+`fix verify|apply`, and `--batch`, are deprecated and removed in xgrep v1.0.)
 
 See [remediation-loop.md](remediation-loop.md) for the per-finding loop and
 [fix-contract-reference.md](fix-contract-reference.md) for the `fix_info` / contract schema.
