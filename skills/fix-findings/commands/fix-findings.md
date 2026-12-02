@@ -36,8 +36,9 @@ came from a **custom** rule pack, add `-f <rules-path>` to every `scan` /
 
 4. **Assisted — drive the loop per finding.** Read `extra.fix_info.contract`, author
    `old`/`new` edits (the exact code to replace and its replacement — never byte
-   offsets), `xgrep fix candidate verify`, iterate on `reason`, `xgrep fix candidate
-   apply`. Pipe several candidates, one per line, to fix them in one process. (The skill's `references/remediation-loop.md`
+   offsets), `xgrep fix candidate verify`, iterate on `reason`,
+   `xgrep fix candidate apply`. Pipe several candidates or changesets, one per line,
+   to submit them at once. (The skill's `references/remediation-loop.md`
    has the full per-finding loop and rejection-reason playbook.)
 
 5. **Advisory — surface, don't auto-edit.** Emit `extra.fix_info.hint` as a hand-fix

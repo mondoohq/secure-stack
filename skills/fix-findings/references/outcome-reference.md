@@ -1,7 +1,7 @@
-# Outcome schema, fingerprint join & NDJSON streaming
+# Outcome schema, fingerprint join & candidate streams
 
 `xgrep fix verify|apply` (a scan's findings) and `xgrep fix candidate verify|apply`
-(edits you authored) report one `FixOutcome` per finding/candidate. The batch
+(edits you authored) report one `FixOutcome` per finding or candidate. The batch
 layer joins those outcomes back to the input findings by `fingerprint` and tallies
 them for the summary.
 
@@ -27,8 +27,8 @@ them for the summary.
 
 | status | meaning |
 |---|---|
-| `applied` | Edit verified and written atomically (`fix apply`). |
-| `verified` | Passed the harness but not written (`fix verify`). |
+| `applied` | Edit verified and written atomically (`fix apply`, `fix candidate apply`). |
+| `verified` | Passed the harness but not written (`fix verify`, `fix candidate verify`). |
 | `rejected` | Harness rejected the edit — see `reason`. |
 | `needs-agent` | An `assisted` finding with no edit authored yet — drive the loop. |
 | `advisory` | Advisory-only; no code edit. Surface the hint. |
@@ -39,7 +39,7 @@ them for the summary.
 
 | reason | next move |
 |---|---|
-| `span-conflict` | Edits overlap or a span is out of range — recompute offsets from the current file, make spans disjoint. |
+| `span-conflict` | An edit's `old` is not in the file, or occurs more than once (`detail` names the lines), or two edits overlap — copy `old` from the file again with enough context to occur once, and keep edits disjoint. |
 | `parse-error` | Patched file no longer parses — fix `replacement` syntax. |
 | `finding-not-cleared` | Target rule still fires — actually remove the vulnerable pattern. |
 | `new-finding-introduced` | A new equal/higher-severity finding appeared — inspect the `diff`, choose a non-trading fix. |
@@ -47,9 +47,10 @@ them for the summary.
 | `read-error` | File read/write failed — check the path and permissions. |
 | `rescan-error` | The re-scan gate itself failed — usually transient; retry. |
 
-## FixReport (non-streaming)
+## FixReport (scan findings)
 
-`xgrep fix verify|apply` on a scan's findings emits one `FixReport`:
+`xgrep fix verify|apply` read a scan report (or the findings cache) and emit one
+`FixReport`:
 
 ```jsonc
 {
@@ -84,10 +85,11 @@ Cross-file changeset (all files verified and written as a unit, or none):
 it in `old` and repeat that line in `new`. Edits by byte offset
 (`start_byte`/`end_byte`/`replacement`) are deprecated and removed in xgrep v1.0.
 
-## Many candidates at once
+## Candidate streams (`fix candidate`)
 
-`xgrep fix candidate verify|apply` reads any number of candidates and changesets,
-one per line, and prints one `FixOutcome` line per input; the rules load once:
+`xgrep fix candidate verify|apply` take one or more candidates or changesets, one
+per line, in any mix, and print one `FixOutcome` line per input. One candidate and
+many get the same shape:
 
 ```bash
 cat <<'EOF' | xgrep fix candidate apply
@@ -98,12 +100,15 @@ EOF
 
 Join each output line back to your input by `id` (and the finding by `fingerprint`).
 
+If the installed xgrep has no `fix candidate`, or its `--help` does not mention `old`, it predates text edits: update it (`npm install -g @mondoohq/xgrep`).
+
 ## Where the deterministic candidates come from
 
 You don't author deterministic edits — pipe the scan report and `fix` derives them
-from `extra.fix_info.edits`. For the `assisted` tier, pipe your candidates and
-changesets into `xgrep fix candidate verify|apply` instead. (Piping them into
-`fix verify|apply`, and `--batch`, are deprecated and removed in xgrep v1.0.)
+from `extra.fix_info.edits`. Author candidates and changesets only for the
+`assisted` tier, and send them to `xgrep fix candidate verify|apply`; a scan report
+goes to `xgrep fix verify|apply`. (Piping candidates into `fix verify|apply`, and
+`--batch`, are deprecated and removed in xgrep v1.0.)
 
 See [remediation-loop.md](remediation-loop.md) for the per-finding loop and
 [fix-contract-reference.md](fix-contract-reference.md) for the `fix_info` / contract schema.

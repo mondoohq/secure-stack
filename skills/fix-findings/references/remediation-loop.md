@@ -33,6 +33,8 @@ echo '{…candidate…}' | xgrep fix candidate apply
 xgrep scan --json src/db.py
 ```
 
+If the installed xgrep has no `fix candidate`, or its `--help` does not mention `old`, it predates text edits: update it (`npm install -g @mondoohq/xgrep`).
+
 ## Rejection-reason playbook
 
 When `status` is `rejected`, `reason` tells you exactly what failed:

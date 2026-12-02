@@ -72,7 +72,7 @@ A candidate names the code it replaces by its text:
 
 ```jsonc
 {
-  "id": "f1",                      // echoed back on the outcome
+  "id": "f1",                      // echoed on the outcome, to match it up
   "path": "src/db.py",
   "rule_id": "py-sql-injection",   // the finding the edit must clear
   "edits": [
@@ -96,7 +96,9 @@ xgrep v1.0.
 ```jsonc
 {
   "fingerprint": "f1",             // the candidate's id
-  "status": "verified",            // verified (verify) | applied (apply) | rejected
+  "rule_id": "py-sql-injection",
+  "path": "src/db.py",
+  "status": "verified",            // "applied" after `fix candidate apply`; "rejected" if it failed
   "reason": "",                    // set when rejected (see remediation-loop.md)
   "detail": "",
   "diff": "--- a/…\n+++ b/…\n…"     // unified-diff preview of the edit
