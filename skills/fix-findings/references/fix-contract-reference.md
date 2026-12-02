@@ -27,7 +27,8 @@ fix must achieve.
 
 - **`kind`** decides the workflow:
   - `deterministic` — apply `edits` directly via `xgrep scan --json … | xgrep fix
-    apply` (no authoring). An insertion is the degenerate `start_byte == end_byte`.
+    apply` (no authoring). These are xgrep's output and stay byte spans; an
+    insertion is the degenerate `start_byte == end_byte`.
   - `assisted` — you author the edit from `contract`; xgrep verifies it.
   - `advisory` — `hint` only; fix by hand (e.g. rotate a secret).
 
@@ -51,8 +52,9 @@ fix must achieve.
 }
 ```
 
-- **`unsafe_region`** — the span you must change, and its enclosing function. Your
-  edits should fall within (or tightly around) this region.
+- **`unsafe_region`** — the lines you must change, and their enclosing function. Your
+  edits should fall within (or tightly around) these lines. Read the code there
+  from the file; you don't need its byte offsets.
 - **`strategy`** — the natural-language approach (the rule's fix-hint).
 - **`acceptance_criteria`** — the mechanical checks the verify/apply harness will
   enforce on your candidate. Satisfy these and the candidate is accepted.
@@ -66,7 +68,7 @@ fix must achieve.
 
 ## The candidate you submit
 
-A candidate is the inverse shape — byte-span replacements you author:
+A candidate names the code it replaces by its text:
 
 ```jsonc
 {
@@ -74,17 +76,31 @@ A candidate is the inverse shape — byte-span replacements you author:
   "path": "src/db.py",
   "rule_id": "py-sql-injection",   // the finding the edit must clear
   "edits": [
-    { "start_byte": 420, "end_byte": 480, "replacement": "…" }
+    { "old": "<the exact code to replace>", "new": "<the code that replaces it>" }
   ]
 }
 ```
 
-You supply only byte offsets and replacement text; the line/column fields are
-output-only and not needed on input.
+`old` is copied from the file as it is now, whitespace included, and must occur in
+the file exactly once; `new` replaces it (empty deletes it). xgrep finds `old` and
+turns the edit into a byte span itself, and a file with CRLF line endings takes an
+edit written with plain newlines.
+
+`old` cannot be empty. To insert code without removing any, set `old` to a line next
+to the insertion point and repeat that line in `new` alongside the new code:
+
+```jsonc
+{ "old": "import os\n", "new": "import os\nfrom sanitize import clean\n" }
+```
+
+Edits by byte offset
+(`start_byte`/`end_byte`/`replacement`) still work but are deprecated and removed in
+xgrep v1.0.
 
 ## The verdict you get back
 
-`xgrep fix candidate verify|apply` prints one `FixOutcome` line per candidate:
+`xgrep fix candidate verify|apply` prints one `FixOutcome` line per candidate (see
+[outcome-reference.md](outcome-reference.md)):
 
 ```jsonc
 {
@@ -93,6 +109,20 @@ output-only and not needed on input.
   "path": "src/db.py",
   "status": "verified",            // "applied" after `fix candidate apply`; "rejected" if it failed
   "reason": "",                    // set when rejected (see remediation-loop.md)
+  "detail": "",
   "diff": "--- a/…\n+++ b/…\n…"     // unified-diff preview of the edit
+}
+```
+
+The MCP `fix_verify` / `fix_apply` tools take one candidate and answer with a
+different shape: no `fingerprint` or `status`, but two booleans.
+
+```jsonc
+{
+  "accepted": true,                // false when rejected; then `reason` is set
+  "applied": false,                // true only when `fix_apply` wrote the edit
+  "reason": "",                    // same vocabulary as the CLI's `reason`
+  "detail": "",
+  "diff": "--- a/…\n+++ b/…\n…"
 }
 ```

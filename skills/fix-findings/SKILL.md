@@ -29,8 +29,12 @@ atomic write); you own the reasoning that authors any non-mechanical edit.
 **Rules are built in.** Every command below uses xgrep's bundled rules by default
 (600+ across 14 languages, security + secrets) — no `-f` needed. Pass `-f <rules-path>`
 only when the findings came from a *custom* rule pack; then add the **same** `-f` to
-every `scan` / `fix verify` / `fix apply` / `fix candidate` so the re-scan gate uses the rule that
-produced the finding.
+every `scan` / `fix verify` / `fix apply` / `fix candidate` so the re-scan gate uses
+the rule that produced the finding.
+
+**xgrep version.** The assisted loop sends edits as `old`/`new` text to `xgrep fix
+candidate`. If `xgrep fix candidate --help` does not mention `old`, the installed xgrep
+predates text edits: update it (`npm install -g @mondoohq/xgrep`) before Step 4.
 
 ## Step 1 — Resolve the input (one artifact: `findings.json`)
 
@@ -100,41 +104,41 @@ for findings whose `extra.triage.status == "true-positive"`, and skip
 For each such `assisted` finding, run the per-finding remediation loop (this is also the
 whole flow when you're fixing a single finding — full playbook in the references below):
 
-1. Read `extra.fix_info.contract`: `unsafe_region` (byte/line span + enclosing
+1. Read `extra.fix_info.contract`: `unsafe_region` (the lines to change + enclosing
    function), `strategy` (the fix approach), `acceptance_criteria` (what xgrep will
    verify). The evidence (`dataflow_trace`, `context`) rides on the same finding.
 2. Read the file around `unsafe_region`; if you need types or flow, investigate with
    the code graph (`xgrep graph context <fn> --depth 2`, `xgrep graph paths <src> <sink>`).
-3. Author byte-span replacements and verify (never writes):
+3. Author the edit and verify it (never writes). Each edit replaces `old`, the exact
+   code as it is in the file now, with `new`. xgrep finds `old` in the file itself, so
+   you never count bytes; `old` must occur in the file exactly once, so include enough
+   surrounding lines:
    ```bash
    echo '{"id":"f1","path":"src/db.py","rule_id":"py-sql-injection","edits":[
-     {"start_byte":420,"end_byte":480,"replacement":"cur.execute(\"… WHERE id=%s\", (uid,))"}]}' \
+     {"old":"cur.execute(\"SELECT * FROM users WHERE id=\" + uid)",
+      "new":"cur.execute(\"SELECT * FROM users WHERE id=%s\", (uid,))"}]}' \
      | xgrep fix candidate verify
    ```
-   It prints one `FixOutcome` line per candidate, matched by `id`.
+   It prints one `FixOutcome` line: `status` is `verified`, or `rejected` with a `reason`.
 4. If `status` is `rejected`, adjust per `reason` and re-verify:
 
    | `reason` | Next move |
    |---|---|
-   | `span-conflict` | Re-read the file and recompute byte offsets (they shift after any prior apply); make spans disjoint. |
-   | `parse-error` | Fix the syntax of `replacement`; verify the snippet parses in isolation. |
+   | `span-conflict` | `old` is not in the file exactly once (the `detail` says which, and on what lines). Copy it from the file again, whitespace included, with more surrounding lines. |
+   | `parse-error` | Fix the syntax of `new`; verify the snippet parses in isolation. |
    | `finding-not-cleared` | The vulnerable pattern still matches — actually remove it (e.g. parameterize, don't reformat). |
    | `new-finding-introduced` | Inspect the new finding in the `diff`; pick a fix that doesn't trade one bug for another. |
-   | `no-change` | Re-derive the span; ensure `replacement` differs from the spanned bytes. |
+   | `no-change` | `new` equals `old`; make the edit change the code. |
 
-5. Apply once accepted (`fix candidate apply` writes the accepted edit atomically):
+5. Apply once verified (`fix candidate apply` writes the accepted edit atomically):
    ```bash
    echo '{…candidate…}' | xgrep fix candidate apply
    ```
 
-   On an xgrep release without `fix candidate`, pipe the same candidate into `xgrep fix verify` / `xgrep fix apply` instead (that form is deprecated and goes away in xgrep v1.0).
-
-**Re-read offsets after every apply** — byte offsets are absolute, so every later
-offset in a file shifts once a write lands. Fix one finding fully (verify → apply →
-confirm) before moving to the next in the same file, or author all edits for a file
-against a single fresh scan. To submit several at once, pipe them all into one
-`xgrep fix candidate apply`: one candidate or cross-file changeset per line, in any
-mix, and one `FixOutcome` line back per input.
+Because `old` is matched against the file as it is when the edit runs, nothing goes
+stale after an earlier apply — just make sure `old` still reads the way the file does.
+To fix several findings in one process, pipe them all: one candidate (or cross-file
+changeset) per line, one `FixOutcome` line back per input, joined by `id`.
 
 For the full rejection-reason playbook and the fix-contract schema, see
 [remediation-loop.md]({baseDir}/references/remediation-loop.md) and
@@ -162,8 +166,8 @@ your summary should reflect only harness-confirmed outcomes.
 ## Over MCP
 
 The same operations are available as `fix_verify` (read-only) and `fix_apply` (writes
-the accepted edit). Both run the identical harness, so a rejected candidate is never
-written; iterate with `fix_verify`, commit with `fix_apply`.
+the accepted edit), with the same `old`/`new` edits. Both run the identical harness, so
+a rejected candidate is never written; iterate with `fix_verify`, commit with `fix_apply`.
 
 ## References
 
@@ -178,8 +182,9 @@ written; iterate with `fix_verify`, commit with `fix_apply`.
   hides what it skipped is worse than one that names it.
 - **Deterministic is free — sweep it first.** One `fix apply < selected.json` clears
   the whole mechanical tier; spend your reasoning on the assisted tier.
-- **Tight edits win.** The smallest span that satisfies the `acceptance_criteria` is
-  least likely to hit `span-conflict` or `new-finding-introduced`.
+- **Tight edits win.** The smallest change that satisfies the `acceptance_criteria` is
+  least likely to hit `new-finding-introduced`; give `old` just enough context to be
+  unique.
 - **Gate in CI.** `xgrep fix apply --strict < selected.json` exits non-zero if any
   fix is rejected, so a pipeline fails loudly instead of skipping silently.
 

@@ -39,11 +39,11 @@ them for the summary.
 
 | reason | next move |
 |---|---|
-| `span-conflict` | Edits overlap or a span is out of range — recompute offsets from the current file, make spans disjoint. |
-| `parse-error` | Patched file no longer parses — fix `replacement` syntax. |
+| `span-conflict` | An edit's `old` is not in the file, or occurs more than once (`detail` names the lines), or two edits overlap — copy `old` from the file again with enough context to occur once, and keep edits disjoint. |
+| `parse-error` | Patched file no longer parses — fix the syntax of `new`. |
 | `finding-not-cleared` | Target rule still fires — actually remove the vulnerable pattern. |
 | `new-finding-introduced` | A new equal/higher-severity finding appeared — inspect the `diff`, choose a non-trading fix. |
-| `no-change` | Edit nets to nothing — re-derive the span / ensure `replacement` differs. |
+| `no-change` | Edit nets to nothing — make `new` differ from `old`. |
 | `read-error` | File read/write failed — check the path and permissions. |
 | `rescan-error` | The re-scan gate itself failed — usually transient; retry. |
 
@@ -68,7 +68,7 @@ Single-file edit:
 
 ```jsonc
 { "path": "src/db.py", "rule_id": "py-sql-injection",
-  "edits": [ { "start_byte": 420, "end_byte": 480, "replacement": "…" } ],
+  "edits": [ { "old": "<exact code>", "new": "<replacement>" } ],
   "id": "finding-7a2f", "attempt": 1 }
 ```
 
@@ -76,13 +76,14 @@ Cross-file changeset (all files verified and written as a unit, or none):
 
 ```jsonc
 { "id": "changeset-1", "rule_id": "py-sql-injection", "files": [
-  { "path": "src/db.py",    "edits": [ { "start_byte": 420, "end_byte": 480, "replacement": "…" } ] },
-  { "path": "src/utils.py", "edits": [ { "start_byte": 0,   "end_byte": 0,   "replacement": "from sanitize import clean\n" } ] }
+  { "path": "src/db.py",    "edits": [ { "old": "<exact code>", "new": "<replacement>" } ] },
+  { "path": "src/utils.py", "edits": [ { "old": "import os\n", "new": "import os\nfrom sanitize import clean\n" } ] }
 ] }
 ```
 
-`FixEdit` byte spans are absolute and zero-width spans (`start_byte == end_byte`) are
-insertions. xgrep fills `start_line`/`end_line` back on output.
+`old` must occur in its file exactly once; to insert code, include the line next to
+it in `old` and repeat that line in `new`. Edits by byte offset
+(`start_byte`/`end_byte`/`replacement`) are deprecated and removed in xgrep v1.0.
 
 ## Candidate streams (`fix candidate`)
 
@@ -92,21 +93,22 @@ many get the same shape:
 
 ```bash
 cat <<'EOF' | xgrep fix candidate apply
-{"id":"f1","rule_id":"py-cookie","path":"src/a.py","edits":[{"start_byte":10,"end_byte":20,"replacement":"True"}]}
-{"id":"f2","rule_id":"py-cookie","path":"src/b.py","edits":[{"start_byte":30,"end_byte":40,"replacement":"True"}]}
+{"id":"f1","rule_id":"py-cookie","path":"src/a.py","edits":[{"old":"secure=False","new":"secure=True"}]}
+{"id":"f2","rule_id":"py-cookie","path":"src/b.py","edits":[{"old":"secure=False","new":"secure=True"}]}
 EOF
 ```
 
 Join each output line back to your input by `id` (and the finding by `fingerprint`).
 
-On an xgrep release without `fix candidate`, pipe candidates into `xgrep fix verify` / `xgrep fix apply` instead (that form is deprecated and goes away in xgrep v1.0). A stream there needs `--batch`, which takes single-file candidates only.
+If the installed xgrep has no `fix candidate`, or its `--help` does not mention `old`, it predates text edits: update it (`npm install -g @mondoohq/xgrep`).
 
 ## Where the deterministic candidates come from
 
 You don't author deterministic edits — pipe the scan report and `fix` derives them
 from `extra.fix_info.edits`. Author candidates and changesets only for the
 `assisted` tier, and send them to `xgrep fix candidate verify|apply`; a scan report
-goes to `xgrep fix verify|apply`.
+goes to `xgrep fix verify|apply`. (Piping candidates into `fix verify|apply`, and
+`--batch`, are deprecated and removed in xgrep v1.0.)
 
 See [remediation-loop.md](remediation-loop.md) for the per-finding loop and
 [fix-contract-reference.md](fix-contract-reference.md) for the `fix_info` / contract schema.

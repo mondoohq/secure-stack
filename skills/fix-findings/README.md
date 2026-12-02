@@ -11,8 +11,8 @@ whole set** — driven by the verify/apply harness, optionally from a `findings.
 - **Fixes only triage-confirmed true-positives** with `xgrep fix --confirmed`; findings
   reviewed `false-positive` are skipped automatically
 - **Auto-applies** every `deterministic` fix through the harness in one batch
-- **Drives the assisted loop** for each `assisted` finding (author a byte-span edit, verify
-  it, iterate on the rejection reason, apply it)
+- **Drives the assisted loop** for each `assisted` finding (author an `old`/`new` edit,
+  verify it, iterate on the rejection reason, apply it)
 - **Surfaces advisory** guidance (e.g. rotate a leaked secret) as hand-fix items
 - Reports a consolidated, per-fingerprint summary; never reports a fix without a green re-scan
 
@@ -49,7 +49,8 @@ claude skill install ./skills/fix-findings
 
 ## Prerequisites
 
-- `xgrep` CLI must be installed and available in PATH
+- `xgrep` CLI must be installed and available in PATH, recent enough that
+  `xgrep fix candidate` takes `old`/`new` edits
 - Target files must be writable for `fix apply`
 
 ## The harness
