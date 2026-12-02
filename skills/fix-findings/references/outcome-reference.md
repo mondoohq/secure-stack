@@ -40,7 +40,7 @@ them for the summary.
 | reason | next move |
 |---|---|
 | `span-conflict` | An edit's `old` is not in the file, or occurs more than once (`detail` names the lines), or two edits overlap — copy `old` from the file again with enough context to occur once, and keep edits disjoint. |
-| `parse-error` | Patched file no longer parses — fix `replacement` syntax. |
+| `parse-error` | Patched file no longer parses — fix the syntax of `new`. |
 | `finding-not-cleared` | Target rule still fires — actually remove the vulnerable pattern. |
 | `new-finding-introduced` | A new equal/higher-severity finding appeared — inspect the `diff`, choose a non-trading fix. |
 | `no-change` | Edit nets to nothing — make `new` differ from `old`. |
